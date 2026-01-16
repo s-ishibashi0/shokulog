@@ -6,6 +6,7 @@ import {
   Alert,
   FlatList,
   Image,
+  Platform,
   Text,
   TouchableOpacity,
   View
@@ -56,31 +57,88 @@ export default function MyPage() {
 
   // 🔥 投稿削除
   async function handleDelete(item) {
-    Alert.alert("確認", "本当に削除しますか？", [
-      { text: "キャンセル", style: "cancel" },
-      {
-        text: "削除する",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            // ストレージパス取得
-            const path = item.image_url.split("posts/")[1];
+    console.log("削除対象の投稿:", item);
+    
+    // プラットフォーム別の確認ダイアログ
+    let confirmed = false;
+    
+    if (Platform.OS === 'web') {
+      confirmed = window.confirm("本当に削除しますか？");
+    } else {
+      // iOS/Android用
+      await new Promise((resolve) => {
+        Alert.alert("確認", "本当に削除しますか？", [
+          { text: "キャンセル", style: "cancel", onPress: () => resolve(false) },
+          { text: "削除する", style: "destructive", onPress: () => resolve(true) }
+        ]);
+      }).then(result => confirmed = result);
+    }
+    
+    if (!confirmed) return;
 
-            // Storage 削除
-            await supabase.storage.from("posts").remove([path]);
+    try {
+      console.log("削除開始");
+      console.log("画像URL:", item.image_url);
+      
+      // ストレージパス取得
+      const path = item.image_url.split("posts/")[1];
+      console.log("削除するパス:", path);
 
-            // DB削除
-            await supabase.from("posts").delete().eq("id", item.id);
+      // Storage 削除
+      const { data: storageData, error: storageError } = await supabase.storage
+        .from("posts")
+        .remove([path]);
+      
+      console.log("ストレージ削除結果:", { storageData, storageError });
 
-            Alert.alert("削除しました");
-            loadMyData();
-          } catch (e) {
-            Alert.alert("エラー", "削除に失敗しました");
-            console.log(e);
-          }
+      // DB削除
+      const { data: dbData, error: dbError } = await supabase
+        .from("posts")
+        .delete()
+        .eq("id", item.id);
+      
+      console.log("DB削除結果:", { dbData, dbError });
+
+      if (storageError) {
+        console.error("ストレージ削除エラー:", storageError);
+        alert("ストレージ削除エラー: " + storageError.message);
+        return;
+      }
+      if (dbError) {
+        console.error("DB削除エラー:", dbError);
+        alert("DB削除エラー: " + dbError.message);
+        return;
+      }
+
+      alert("削除しました");
+      loadMyData();
+    } catch (e) {
+      alert("削除に失敗しました");
+      console.error("削除エラー:", e);
+    }
+  }
+
+  // 🔥 ログアウト
+  async function handleLogout() {
+    if (Platform.OS === 'web') {
+      const confirmed = window.confirm("ログアウトしますか？");
+      if (confirmed) {
+        await supabase.auth.signOut();
+        router.replace("/login");
+      }
+    } else {
+      Alert.alert("確認", "ログアウトしますか？", [
+        { text: "キャンセル", style: "cancel" },
+        {
+          text: "ログアウト",
+          style: "destructive",
+          onPress: async () => {
+            await supabase.auth.signOut();
+            router.replace("/login");
+          },
         },
-      },
-    ]);
+      ]);
+    }
   }
 
   if (loading) {
@@ -113,7 +171,7 @@ export default function MyPage() {
             backgroundColor: "#ddd",
           }}
         />
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 18, fontWeight: "bold" }}>
             {profile?.username || "名無しさん"}
           </Text>
@@ -121,6 +179,21 @@ export default function MyPage() {
             {profile?.bio || "自己紹介はまだありません"}
           </Text>
         </View>
+        
+        {/* ログアウトボタン */}
+        <TouchableOpacity
+          onPress={handleLogout}
+          style={{
+            paddingVertical: 8,
+            paddingHorizontal: 12,
+            backgroundColor: "#FF3B30",
+            borderRadius: 6,
+          }}
+        >
+          <Text style={{ color: "white", fontWeight: "bold", fontSize: 12 }}>
+            ログアウト
+          </Text>
+        </TouchableOpacity>
       </View>
 
       <Text style={{ fontSize: 16, fontWeight: "bold", marginBottom: 8 }}>
@@ -147,15 +220,15 @@ export default function MyPage() {
 
             {/* 日付・キャプション */}
             <View style={{ padding: 8 }}>
-<Text style={{ fontSize: 12, color: "#666" }}>
-  {new Date(item.created_at).toLocaleString("ja-JP", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  })}
-</Text>
+              <Text style={{ fontSize: 12, color: "#666" }}>
+                {new Date(item.created_at).toLocaleString("ja-JP", {
+                  year: "numeric",
+                  month: "2-digit",
+                  day: "2-digit",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </Text>
               {item.caption ? (
                 <Text style={{ marginTop: 4 }}>{item.caption}</Text>
               ) : null}

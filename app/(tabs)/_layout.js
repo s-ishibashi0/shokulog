@@ -44,6 +44,9 @@ export default function TabsLayout() {
         name="mypage"
         options={{
           title: "マイページ",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="settings-outline" size={size} color={color} />
+          ),
         }}
       />
 
